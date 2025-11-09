@@ -43,7 +43,7 @@ export async function _add(context: Context, pout_in: string, ptype: string, pda
     console.log('插入成功，行ID:', r)
     return r
   } catch (error) {
-    console.error('插入数据失败:', error)
+    console.error('插入数据错误:', error)
     return -1
   }
 }
