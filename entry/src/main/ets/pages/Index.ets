@@ -15,6 +15,44 @@ interface GroupedDataItem {
   items: Outlay_Income[];
 }
 
+class DayGroupSource implements IDataSource {
+  private groups: GroupedDataItem[] = []
+  private listeners: DataChangeListener[] = []
+  private revision: number = 0
+
+  totalCount(): number {
+    return this.groups.length
+  }
+
+  getData(index: number): GroupedDataItem {
+    return this.groups[index]
+  }
+
+  getKey(group: GroupedDataItem): string {
+    // 删除记录后日期不变，重新加载时也要刷新当天的明细和合计
+    return `${this.revision}_${group.dateKey}`
+  }
+
+  registerDataChangeListener(listener: DataChangeListener): void {
+    if (this.listeners.indexOf(listener) === -1) {
+      this.listeners.push(listener)
+    }
+  }
+
+  unregisterDataChangeListener(listener: DataChangeListener): void {
+    const index: number = this.listeners.indexOf(listener)
+    if (index !== -1) {
+      this.listeners.splice(index, 1)
+    }
+  }
+
+  reload(groups: GroupedDataItem[]): void {
+    this.groups = groups
+    this.revision++
+    this.listeners.forEach((listener: DataChangeListener) => listener.onDataReloaded())
+  }
+}
+
 @Entry
 @Component
 struct Index {
@@ -23,7 +61,7 @@ struct Index {
   @State Income: number = 10 //收入
   @State dataList: Outlay_Income[] = [] // 数据列表
   @State isLoading: boolean = true // 加载状态
-  @State groupedDataList: GroupedDataItem[] = [] // 分组后的数据
+  private groupedDataList: DayGroupSource = new DayGroupSource() // 分组后的数据
 
   private listscorller: Scroller = new Scroller();
   @Builder
@@ -66,7 +104,7 @@ struct Index {
     } catch (error) {
       console.error('加载数据失败:', error)
       this.dataList = []
-      this.groupedDataList = []
+      this.groupedDataList.reload([])
     } finally {
       this.isLoading = false
     }
@@ -116,7 +154,7 @@ struct Index {
 
     // 排序
     tempList.sort((a, b) => parseInt(b.dateKey) - parseInt(a.dateKey))
-    this.groupedDataList = tempList
+    this.groupedDataList.reload(tempList)
   }
 
   // 计算单日支出收入统计
@@ -198,7 +236,7 @@ struct Index {
         } else {
           // 有数据时的列表
           List({ space: 10 }) {
-            ForEach(this.groupedDataList, (groupItem: GroupedDataItem) => {
+            LazyForEach(this.groupedDataList, (groupItem: GroupedDataItem) => {
               ListItem() {
                 Column() {
                   // 日期和支出收入统计
@@ -277,7 +315,7 @@ struct Index {
                 .borderRadius(12)
                 .margin({ bottom: 10 })
               }
-            })
+            }, (groupItem: GroupedDataItem): string => this.groupedDataList.getKey(groupItem))
           }
           .width('100%')
           .height('100%')
